@@ -1,0 +1,122 @@
+from datetime import datetime, timezone
+
+from flask import Blueprint, jsonify, request
+
+from app.services.logs_service import search_logs
+
+logs_bp = Blueprint("logs", __name__)
+
+
+@logs_bp.route("/api/v1/logs", methods=["GET"])
+def get_logs():
+    """
+    Search and filter SaaSWatch logs.
+    ---
+    tags:
+      - Logs
+    parameters:
+      - name: source
+        in: query
+        type: string
+        enum: [all, csv, json]
+        default: all
+      - name: page
+        in: query
+        type: integer
+        default: 1
+      - name: per_page
+        in: query
+        type: integer
+        default: 20
+      - name: level
+        in: query
+        type: string
+      - name: service
+        in: query
+        type: string
+      - name: event_type
+        in: query
+        type: string
+      - name: environment
+        in: query
+        type: string
+      - name: q
+        in: query
+        type: string
+      - name: start
+        in: query
+        type: string
+        description: ISO 8601 start date
+      - name: end
+        in: query
+        type: string
+        description: ISO 8601 end date
+    responses:
+      200:
+        description: Logs retrieved successfully.
+      400:
+        description: Invalid query parameters.
+      503:
+        description: Elasticsearch unavailable.
+    """
+    source = request.args.get("source", "all")
+
+    if source not in ("all", "csv", "json"):
+        return jsonify({"error": "Invalid source"}), 400
+
+    try:
+        page = int(request.args.get("page", 1))
+        per_page = int(request.args.get("per_page", 20))
+
+        if page < 1 or not 1 <= per_page <= 100:
+            raise ValueError()
+
+        start = request.args.get("start")
+        end = request.args.get("end")
+
+        for date_value in (start, end):
+            if date_value:
+                datetime.fromisoformat(
+                    date_value.replace("Z", "+00:00")
+                )
+
+        if start and end:
+            start_date = datetime.fromisoformat(
+                start.replace("Z", "+00:00")
+            )
+            end_date = datetime.fromisoformat(
+                end.replace("Z", "+00:00")
+            )
+
+            if start_date > end_date:
+                return jsonify({
+                    "error": "Start date must precede end date"
+                }), 400
+
+        result = search_logs(
+            source=source,
+            page=page,
+            per_page=per_page,
+            level=request.args.get("level"),
+            service=request.args.get("service"),
+            event_type=request.args.get("event_type"),
+            environment=request.args.get("environment"),
+            q=request.args.get("q"),
+            start=start,
+            end=end
+        )
+
+        return jsonify({
+            "status": "success",
+            **result
+        }), 200
+
+    except ValueError:
+        return jsonify({
+            "error": "Invalid pagination or date parameters"
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "error": "Elasticsearch is unavailable"
+        }), 503

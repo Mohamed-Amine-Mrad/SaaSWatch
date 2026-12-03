@@ -3,3 +3,9 @@
 
 - pipeline.id: csv-ingestion
   path.config: "/usr/share/logstash/pipeline/10-csv-ingestion.conf"
+
+- pipeline.id: json-ingestion
+  path.config: "/usr/share/logstash/pipeline/20-json-ingestion.conf"
+
+- pipeline.id: upload-ingestion
+  path.config: "/usr/share/logstash/pipeline/30-upload-ingestion.conf"

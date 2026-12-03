@@ -40,6 +40,7 @@ services:
       - ./config/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
       - ./config/logstash/pipeline:/usr/share/logstash/pipeline:ro
       - ./data/samples/csv:/usr/share/logstash/data/csv:ro
+      - ./data/samples/json:/usr/share/logstash/data/json:ro
     ports:
       - "127.0.0.1:9600:9600"
       - "127.0.0.1:8080:8080"
