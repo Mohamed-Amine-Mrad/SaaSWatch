@@ -1,0 +1,5 @@
+- pipeline.id: connectivity
+  path.config: "/usr/share/logstash/pipeline/00-connectivity.conf"
+
+- pipeline.id: csv-ingestion
+  path.config: "/usr/share/logstash/pipeline/10-csv-ingestion.conf"

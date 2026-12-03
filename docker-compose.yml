@@ -37,7 +37,9 @@ services:
       LS_JAVA_OPTS: "-Xms256m -Xmx256m"
     volumes:
       - ./config/logstash/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./config/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
       - ./config/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./data/samples/csv:/usr/share/logstash/data/csv:ro
     ports:
       - "127.0.0.1:9600:9600"
       - "127.0.0.1:8080:8080"
