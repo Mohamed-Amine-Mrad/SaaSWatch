@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 import requests
 from pymongo import MongoClient
 
+from app.services.cache_service import invalidate_search_cache
+
 
 MAX_FILE_SIZE = 5 * 1024 * 1024
 
@@ -157,6 +159,9 @@ def process_upload(filename, content, extension):
                 "record": index,
                 "error": "Logstash ingestion failed"
             })
+
+    if accepted > 0:
+        invalidate_search_cache()
 
     size_bytes = len(content)
 

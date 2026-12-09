@@ -10,6 +10,12 @@ from app.services.search_history_service import (
 
 from app.services.logs_service import search_logs
 
+from app.services.cache_service import (
+    generate_cache_key,
+    get_cached_result,
+    cache_result
+)
+
 logs_bp = Blueprint("logs", __name__)
 
 
@@ -18,6 +24,16 @@ def get_logs():
     """
     Search and filter SaaSWatch logs.
     ---
+    description: >
+      Search Elasticsearch logs using text, severity, service,
+      event type, environment and date filters.
+      Results are sorted by timestamp in descending order.
+      Maximum 50 results per page.
+      Repeated queries are cached in Redis for 60 seconds by default.
+      Accepted uploads trigger cache invalidation.
+      If Redis is unavailable, searches fall back to Elasticsearch.
+      Search history is recorded for both cache hits and misses.
+
     tags:
       - Logs
     parameters:
@@ -34,6 +50,8 @@ def get_logs():
         in: query
         type: integer
         default: 20
+        minimum: 1
+        maximum: 50
       - name: level
         in: query
         type: string
@@ -60,6 +78,14 @@ def get_logs():
     responses:
       200:
         description: Logs retrieved successfully.
+        headers:
+          X-Cache:
+            type: string
+            enum: [HIT, MISS]
+            description: >
+              HIT indicates a cached response.
+              MISS indicates a query executed against Elasticsearch.
+
       400:
         description: Invalid query parameters.
       503:
@@ -74,7 +100,7 @@ def get_logs():
         page = int(request.args.get("page", 1))
         per_page = int(request.args.get("per_page", 20))
 
-        if page < 1 or not 1 <= per_page <= 100:
+        if page < 1 or not 1 <= per_page <= 50:
             raise ValueError()
 
         start = request.args.get("start")
@@ -112,7 +138,15 @@ def get_logs():
             "end": end
         }
 
-        result = search_logs(**search_params)
+        cache_key = generate_cache_key(search_params)
+        result = get_cached_result(cache_key)
+
+        if result is None:
+            result = search_logs(**search_params)
+            cache_result(cache_key, result)
+            cache_status = "MISS"
+        else:
+            cache_status = "HIT"
 
         try:
             save_search_history({
@@ -127,7 +161,7 @@ def get_logs():
         return jsonify({
             "status": "success",
             **result
-        }), 200
+        }), 200, {"X-Cache": cache_status}
 
     except ValueError:
         return jsonify({

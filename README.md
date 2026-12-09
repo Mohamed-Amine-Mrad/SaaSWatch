@@ -248,3 +248,89 @@ Docker Compose uses service dependencies and health checks to coordinate startup
 Logstash and Kibana depend on Elasticsearch availability.
 
 Flask waits for Elasticsearch, MongoDB and Redis health checks before starting. Logstash connectivity is monitored through the Flask health endpoint.
+
+## 18. Elasticsearch Search and Redis Caching
+
+### Search API
+
+Endpoint: GET /api/v1/logs
+
+Supported query parameters:
+
+| Parameter | Description |
+|-----------|-------------|
+| source | all, csv or json |
+| q | Full-text search across log fields |
+| level | Log severity |
+| service | SaaS service name |
+| event_type | Event category |
+| environment | Deployment environment |
+| start | Start date in ISO 8601 format |
+| end | End date in ISO 8601 format |
+| page | Page number, starting from 1 |
+| per_page | Results per page (1-50, default 20) |
+
+Results are sorted by timestamp in descending order.
+
+Responses include total, page, per_page, total_pages
+and logs.
+
+### Redis Caching Strategy
+
+- Cache-aside architecture.
+- SHA-256 cache keys generated from search parameters.
+- Dedicated key namespace: saaswatch:search:*
+- Default TTL: 60 seconds.
+- Configurable through CACHE_TTL_SECONDS.
+- Redis connection configured through REDIS_URL.
+- Automatic Elasticsearch fallback when Redis is unavailable.
+- MongoDB search history recorded for both hits and misses.
+
+### Cache Response Header
+
+| Header | Meaning |
+|--------|---------|
+| X-Cache: HIT | Response retrieved from Redis |
+| X-Cache: MISS | Search executed against Elasticsearch |
+
+### Cache Invalidation
+
+Uploads with at least one accepted record invalidate
+the search cache before MongoDB metadata persistence.
+
+Fully rejected uploads do not trigger invalidation.
+
+Only SaaSWatch search cache keys are removed.
+Other Redis data remains unaffected.
+
+### Performance Validation
+
+Integration test performed on December 9, 2026.
+
+| Metric | Observed result |
+|--------|-----------------|
+| Cache MISS response time | 455.89 ms |
+| Cache HIT response time | 14.13 ms |
+| Observed speedup | 32.3x |
+| Response time reduction | 96.9% |
+| Automatic expiration | Passed |
+| Upload invalidation | Passed |
+| Automated tests | 67/67 passed |
+
+These measurements represent a single request pair,
+not a comprehensive performance benchmark.
+
+### Known Limitations
+
+- Logstash ingestion is asynchronous.
+- Upload acceptance does not guarantee immediate indexing.
+- Concurrent searches and invalidation may temporarily
+  produce stale cached results.
+- External ingestion is not covered by upload invalidation.
+- TTL limits the lifetime of individual cached entries.
+- Elasticsearch default pagination window is 10,000 results.
+- Total hit counts may be capped at 10,000.
+
+### API Documentation
+
+Swagger UI: http://localhost:5000/apidocs/
