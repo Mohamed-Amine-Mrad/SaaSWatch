@@ -158,6 +158,15 @@ def process_upload(filename, content, extension):
                 "error": "Logstash ingestion failed"
             })
 
+    size_bytes = len(content)
+
+    if accepted == len(records):
+        status = "accepted"
+    elif accepted == 0:
+        status = "rejected"
+    else:
+        status = "partial"
+
     client, collection = get_mongodb_collection()
 
     try:
@@ -165,6 +174,8 @@ def process_upload(filename, content, extension):
             "upload_id": upload_id,
             "filename": filename,
             "format": extension,
+            "size_bytes": size_bytes,
+            "status": status,
             "total_records": len(records),
             "accepted_records": accepted,
             "rejected_records": rejected,
@@ -178,6 +189,8 @@ def process_upload(filename, content, extension):
         "upload_id": upload_id,
         "filename": filename,
         "format": extension,
+        "size_bytes": size_bytes,
+        "status": status,
         "total_records": len(records),
         "accepted_records": accepted,
         "rejected_records": rejected,
@@ -204,7 +217,9 @@ def get_upload_history(page=1, per_page=20):
         for document in documents:
             if document.get("created_at"):
                 document["created_at"] = (
-                    document["created_at"].isoformat()
+                    document["created_at"].replace(
+                        tzinfo=timezone.utc
+                    ).isoformat()
                 )
 
         return {

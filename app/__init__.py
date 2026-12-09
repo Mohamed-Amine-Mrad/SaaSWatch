@@ -9,7 +9,6 @@ def create_app():
     app.config["SWAGGER"] = {
         "title": "SaaSWatch REST API",
         "uiversion": 3,
-        "openapi": "3.0.2"
     }
 
     Swagger(app)

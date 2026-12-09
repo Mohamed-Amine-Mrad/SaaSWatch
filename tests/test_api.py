@@ -7,7 +7,12 @@ from app import create_app
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(
+        "app.routes.logs.save_search_history",
+        lambda data: None
+    )
+
     app = create_app()
     app.config["TESTING"] = True
     with app.test_client() as client:
@@ -334,6 +339,7 @@ def test_swagger_documentation(client):
     assert "/api/v1/analytics/summary" in paths
     assert "/api/v1/upload" in paths
     assert "/api/v1/uploads" in paths
+    assert "/api/v1/search-history" in paths
 
 
 # =========================
@@ -457,6 +463,9 @@ def test_upload_logstash_failure(monkeypatch):
     assert result["accepted_records"] == 0
     assert result["rejected_records"] == 1
     assert result["errors"][0]["error"] == "Logstash ingestion failed"
+    assert result["status"] == "rejected"
+    assert collection.document["status"] == "rejected"
+    assert collection.document["size_bytes"] == result["size_bytes"]
 
 
 def test_jsonl_mixed_valid_and_invalid(monkeypatch):
@@ -500,3 +509,7 @@ def test_jsonl_mixed_valid_and_invalid(monkeypatch):
     assert result["total_records"] == 2
     assert result["accepted_records"] == 1
     assert result["rejected_records"] == 1
+    assert result["status"] == "partial"
+    assert result["size_bytes"] == len(content)
+    assert collection.document["status"] == "partial"
+    assert collection.document["size_bytes"] == len(content)

@@ -1,6 +1,12 @@
 from datetime import datetime, timezone
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, current_app
+from pymongo.errors import PyMongoError
+
+from app.services.search_history_service import (
+    save_search_history,
+    get_search_history
+)
 
 from app.services.logs_service import search_logs
 
@@ -93,18 +99,30 @@ def get_logs():
                     "error": "Start date must precede end date"
                 }), 400
 
-        result = search_logs(
-            source=source,
-            page=page,
-            per_page=per_page,
-            level=request.args.get("level"),
-            service=request.args.get("service"),
-            event_type=request.args.get("event_type"),
-            environment=request.args.get("environment"),
-            q=request.args.get("q"),
-            start=start,
-            end=end
-        )
+        search_params = {
+            "source": source,
+            "page": page,
+            "per_page": per_page,
+            "level": request.args.get("level"),
+            "service": request.args.get("service"),
+            "event_type": request.args.get("event_type"),
+            "environment": request.args.get("environment"),
+            "q": request.args.get("q"),
+            "start": start,
+            "end": end
+        }
+
+        result = search_logs(**search_params)
+
+        try:
+            save_search_history({
+                **search_params,
+                "total_results": result["total"]
+            })
+        except PyMongoError as exc:
+            current_app.logger.warning(
+                "Search history could not be saved: %s", exc
+            )
 
         return jsonify({
             "status": "success",
@@ -119,4 +137,58 @@ def get_logs():
     except Exception:
         return jsonify({
             "error": "Elasticsearch is unavailable"
+        }), 503
+
+
+@logs_bp.route("/api/v1/search-history", methods=["GET"])
+def search_history():
+    """
+    Retrieve SaaSWatch search history from MongoDB.
+    ---
+    tags:
+      - Search History
+    parameters:
+      - name: page
+        in: query
+        type: integer
+        default: 1
+      - name: per_page
+        in: query
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+    responses:
+      200:
+        description: Search history retrieved successfully.
+      400:
+        description: Invalid pagination parameters.
+      503:
+        description: MongoDB unavailable.
+    """
+    try:
+        page = int(request.args.get("page", 1))
+        per_page = int(request.args.get("per_page", 20))
+
+        if page < 1 or not 1 <= per_page <= 100:
+            raise ValueError()
+
+        result = get_search_history(
+            page=page,
+            per_page=per_page
+        )
+
+        return jsonify({
+            "status": "success",
+            **result
+        }), 200
+
+    except ValueError:
+        return jsonify({
+            "error": "Invalid pagination parameters"
+        }), 400
+
+    except PyMongoError:
+        return jsonify({
+            "error": "MongoDB is unavailable"
         }), 503
